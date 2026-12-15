@@ -22,7 +22,9 @@ endpoints:
   # An OpenAI-compatible endpoint. This one entry covers most of the ecosystem:
   # vLLM, Ollama, Together, Fireworks, OpenRouter, or a gateway of your own.
   # Overridable at runtime with INFERENCE_GATEWAY_URL. Any gateway fronting
-  # several providers collapses to one entry here.
+  # several providers collapses to one entry here. A model whose id starts with
+  # `claude-` is sent to the endpoint's Anthropic Messages route (/v1/messages)
+  # and not to chat completions, so the endpoint must serve that route for it.
   gateway: https://openai-compatible-endpoint.example.com
   anthropic: https://api.anthropic.com/v1/
   # Only needed by the commented-out providers below.

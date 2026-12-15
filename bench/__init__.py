@@ -28,7 +28,7 @@ from registry import (  # noqa: F401
 
 from .clients import (  # noqa: F401
     AWS_REGION, _AWSv4Auth, _GCPAuth,
-    anthropic_client, anthropic_native, bedrock, fireworks_client, gateway_client,
+    anthropic_client, anthropic_native, bedrock, fireworks_client, gateway_client, gateway_messages,
     gemini_client, gemini_global_client, mantle_client, mantle_openai_client,
     openai_client,
 )

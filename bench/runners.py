@@ -370,8 +370,13 @@ def run_candidate_messages_api(
     *,
     thinking: str = "off",
     effort: str = "high",
+    client=None,
+    max_tokens: int = 16000,
 ) -> dict:
     """Native Anthropic Messages API agentic loop.
+
+    `client` is the Messages client: the direct Anthropic API by default, or
+    `clients.gateway_messages` for a Claude model that the gateway serves.
 
     `thinking` is "off" (disabled) or "on" (adaptive); `effort` is one of
     low/medium/high/xhigh. The OpenAI-compat endpoint rejects adaptive thinking,
@@ -397,6 +402,7 @@ def run_candidate_messages_api(
     messages     = [{"role": "user", "content": nl_question}]
     sqls, sql_results = [], []
     served       = model_id  # resolved id as reported by the endpoint
+    client       = client or clients.anthropic_native
 
     # PROMPT CACHING. Anthropic caches nothing without an explicit
     # cache_control breakpoint, while the OpenAI, Fireworks and Vertex paths cache
@@ -444,8 +450,8 @@ def run_candidate_messages_api(
 
     usage = TokenUsage()
     for turn in range(MAX_TURNS):
-        resp = retry(lambda: clients.anthropic_native.messages.create(
-            model=model_id, max_tokens=16000, system=cached_system,
+        resp = retry(lambda: client.messages.create(
+            model=model_id, max_tokens=max_tokens, system=cached_system,
             messages=messages, tools=cached_tools, extra_body=extra,
         ), what=f"messages.create[{model_id}]")
         usage.add_anthropic(resp)
@@ -515,6 +521,14 @@ def run_candidate(
     if model_name in FIREWORKS_CANDIDATES:
         return run_candidate_openai_compat(nl_question, model_id, clients.fireworks_client, ch_query, system_prompt, gate)
     if model_name in GATEWAY_CANDIDATES:
+        if clients.is_claude(model_id):
+            # A Claude model on the gateway takes the Messages endpoint, not chat
+            # completions. It keeps the output cap it had on chat completions, and
+            # the request sets no thinking or effort, as before.
+            return run_candidate_messages_api(
+                nl_question, model_id, ch_query, system_prompt, gate,
+                client=clients.gateway_messages,
+                max_tokens=8192 if emits_inline_reasoning(model_id) else 2048)
         return run_candidate_openai_compat(nl_question, model_id, clients.gateway_client, ch_query, system_prompt, gate)
     if model_name in ANTHROPIC_CANDIDATES:
         return run_candidate_messages_api(nl_question, model_id, ch_query, system_prompt, gate)

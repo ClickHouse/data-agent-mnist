@@ -46,6 +46,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
+import anthropic
 import openai
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -206,6 +207,31 @@ def _complete(model_key: str, prompt: str, max_tokens: int = 300) -> str:
         client = bench.gemini_global_client if model_key in bench.GEMINI_GLOBAL else bench.gemini_client
     elif model_key in bench.FIREWORKS_CANDIDATES:
         client = bench.fireworks_client
+    elif model_key in bench.GATEWAY_CANDIDATES and model_id.startswith("claude-"):
+        # A Claude model on the gateway takes the Messages endpoint. The request is
+        # the one it had on chat completions: the same output cap, no thinking or
+        # effort setting, and temperature 0 unless the model refuses it.
+        _reasons = bench.emits_inline_reasoning(model_id)
+        kwargs = {"max_tokens": max(max_tokens, 8192) if _reasons else max_tokens}
+        if not _reasons:
+            kwargs["temperature"] = 0
+
+        def _messages():
+            try:
+                return bench.gateway_messages.messages.create(
+                    model=model_id, messages=[{"role": "user", "content": prompt}], **kwargs)
+            except anthropic.BadRequestError as e:
+                # Newer Anthropic models reject the sampling parameter outright.
+                if "temperature" in kwargs and "temperature" in str(e):
+                    kwargs.pop("temperature")
+                    return bench.gateway_messages.messages.create(
+                        model=model_id, messages=[{"role": "user", "content": prompt}], **kwargs)
+                raise
+        resp = bench.retry(_messages, what=f"probe.messages[{model_key}]")
+        text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+        if not text and resp.stop_reason == "max_tokens":
+            raise RuntimeError(f"probe truncated before any visible output (stop=max_tokens, {model_id})")
+        return text
     elif model_key in bench.GATEWAY_CANDIDATES:  # ClickHouse inference gateway (OpenAI-compat)
         client = bench.gateway_client
     elif model_key in bench.ANTHROPIC_CANDIDATES:  # native Messages API (Fable / Mythos-class)

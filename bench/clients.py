@@ -149,6 +149,23 @@ gateway_client = OpenAI(
     api_key=os.environ.get("INFERENCE_GATEWAY_KEY"),
 )
 
+# The same gateway on its Messages endpoint (/v1/messages), for the Claude models it
+# serves. The SDK adds /v1 itself, so the base goes without it. The gateway reads the
+# key as a Bearer token or as x-api-key; both are set explicitly so the SDK never
+# falls back to ANTHROPIC_API_KEY and sends that key to the gateway.
+_gateway_key = os.environ.get("INFERENCE_GATEWAY_KEY") or "unset"
+gateway_messages = anthropic.Anthropic(
+    base_url=_gateway_base[:-len("/v1")],
+    api_key=_gateway_key,
+    auth_token=_gateway_key,
+)
+
+
+def is_claude(model_id: str) -> bool:
+    """A Claude model as the gateway names it (`claude-...`)."""
+    return model_id.startswith("claude-")
+
+
 # Direct Anthropic API via its OpenAI-compatible endpoint. Retained for reference;
 # unreleased Claudes now run on the native Messages API below (the OpenAI-compat
 # endpoint rejects adaptive thinking, so thinking/effort sweeps need the native API).

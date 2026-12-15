@@ -454,3 +454,37 @@ def test_absolute_tolerance_catches_a_relative_false_positive():
 def test_parse_result_rounding_is_configurable():
     assert bench._parse_result('{"x":0.0001}', decimals=2) == [{"x": 0.0}]
     assert bench._parse_result('{"x":0.0001}', decimals=None) == [{"x": 0.0001}]
+
+
+# ── Claude models on the gateway take the Messages endpoint ─────────────────────
+
+def test_a_gateway_claude_candidate_runs_on_the_messages_endpoint(monkeypatch):
+    """Not on chat completions, with the output cap it had there, and with no
+    thinking or effort setting."""
+    seen: dict = {}
+
+    def create(**kwargs):
+        seen.update(kwargs)
+        return _Resp()
+
+    def chat(**kwargs):
+        raise AssertionError("a Claude model went to chat completions")
+
+    monkeypatch.setattr(bench.clients, "gateway_messages",
+                        types.SimpleNamespace(messages=types.SimpleNamespace(create=create)))
+    monkeypatch.setattr(bench.clients, "gateway_client", types.SimpleNamespace(
+        chat=types.SimpleNamespace(completions=types.SimpleNamespace(create=chat))))
+    monkeypatch.setitem(bench.runners.GATEWAY_CANDIDATES, "claude-on-gateway", "claude-x")
+    res = bench.run_candidate("q", "claude-on-gateway", "claude-x", lambda q: "[]", "s")
+    assert res["final_answer"] == "done" and res["error"] is None
+    assert seen["model"] == "claude-x" and seen["max_tokens"] == 2048
+    assert seen["extra_body"] == {}
+
+
+def test_the_gateway_messages_client_sends_the_gateway_key_only():
+    """The SDK must not fall back to ANTHROPIC_API_KEY on the way to the gateway."""
+    client = bench.clients.gateway_messages
+    headers = client.auth_headers
+    assert str(client.base_url).rstrip("/") == bench.clients._gateway_base[:-len("/v1")]
+    assert headers["X-Api-Key"] == bench.clients._gateway_key
+    assert headers["Authorization"] == f"Bearer {bench.clients._gateway_key}"

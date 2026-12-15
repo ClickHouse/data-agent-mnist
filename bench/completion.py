@@ -67,9 +67,14 @@ def _judge_complete(judge_name: str, prompt: str, max_tokens: int = 512,
         ), what=f"judge.converse[{judge_name}]")
         return "".join(b.get("text", "") for b in resp["output"]["message"]["content"]).strip()
 
-    if provider == "anthropic":
-        resp = retry(lambda: clients.anthropic_native.messages.create(
-            model=model_id, max_tokens=max(max_tokens, 1024),
+    # A Claude model on the gateway takes the Messages endpoint, with the token
+    # limit it had on chat completions.
+    via_gateway = provider == "gateway" and clients.is_claude(model_id)
+    if provider == "anthropic" or via_gateway:
+        messages_client = clients.gateway_messages if via_gateway else clients.anthropic_native
+        _max = judge_token_budget(model_id, max_tokens)[1] if via_gateway else max(max_tokens, 1024)
+        resp = retry(lambda: messages_client.messages.create(
+            model=model_id, max_tokens=_max,
             messages=[{"role": "user", "content": prompt}],
             **({} if _temp is None else {"temperature": _temp}),
         ), what=f"judge.messages[{judge_name}]")
