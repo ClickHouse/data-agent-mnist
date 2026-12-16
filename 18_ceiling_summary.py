@@ -22,6 +22,7 @@ import json
 import statistics as st
 from collections import defaultdict
 from pathlib import Path
+import display_overlay
 from paths import DATA, SYNTH_DIR
 CEILING = DATA / "text2sqlbench-ceiling/results_b60.jsonl"
 BOARD = SYNTH_DIR / "results.jsonl"
@@ -54,6 +55,8 @@ NAMES = {
     "deepseek-v3.2": "DeepSeek V3.2", "deepseek-v4-pro-0813": "DeepSeek V4 Pro",
     "deepseek-v4-flash-0731": "DeepSeek V4 Flash", "gemma-4-31b": "Gemma 4 31B",
 }
+# Models that are not listed above come from the local display overlay, if any.
+NAMES = display_overlay.names(NAMES)
 
 
 def load(path):

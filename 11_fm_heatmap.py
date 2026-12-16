@@ -12,6 +12,7 @@ import argparse
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
+import display_overlay
 from paths import SYNTH_DIR
 FM_LABELS = SYNTH_DIR / "fm_labels.jsonl"
 FMS = ["FM1", "FM2", "FM3", "FM4", "FM5"]
@@ -46,6 +47,9 @@ NAMES = {"opus48": "Claude Opus 4.8", "opus47": "Claude Opus 4.7", "gpt-5.6": "G
          "qwen3-coder-30b": "Qwen3-Coder 30B",
          "nova-pro": "Amazon Nova Pro", "nova-lite": "Amazon Nova Lite",
          "nova-micro": "Amazon Nova Micro"}
+# Models that are not listed above come from the local display overlay, if any.
+ORDER = display_overlay.order(ORDER)
+NAMES = display_overlay.names(NAMES)
 
 
 def _retired() -> set[str]:
@@ -75,7 +79,8 @@ def compute():
     if missing:
         raise SystemExit(
             f"fm_labels.jsonl has models with no place in ORDER: {', '.join(missing)}.\n"
-            f"  Add them to ORDER (and to NAMES) in this file, in board order.")
+            f"  Add them to ORDER (and to NAMES) in this file, in board order,\n"
+            f"  or to the local display overlay (see display_overlay.py).")
     rows = []
     for m in ORDER:
         c = cnt[m]

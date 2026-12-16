@@ -29,6 +29,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from bench import RETIRED_CANDIDATES  # noqa: E402
+import display_overlay
 from paths import SYNTH_DIR
 SYNTH     = SYNTH_DIR
 LAYER_MARKER = "dbt_dds"          # board default; see --layer-marker
@@ -54,6 +55,8 @@ NAMES = {"opus48": "Claude Opus 4.8", "opus47": "Claude Opus 4.7", "gpt-5.6": "G
          "qwen3-coder-30b": "Qwen3-Coder 30B",
          "nova-pro": "Amazon Nova Pro", "nova-lite": "Amazon Nova Lite",
          "nova-micro": "Amazon Nova Micro"}
+# Models that are not listed above come from the local display overlay, if any.
+NAMES = display_overlay.names(NAMES)
 
 
 def compute(dataset: Path = SYNTH, marker: str = LAYER_MARKER):
