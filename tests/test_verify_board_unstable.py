@@ -5,7 +5,7 @@ so its cached result stops reproducing as soon as tables are added around the
 board. LIMIT without ORDER BY may return any of the matching rows. With
 --skip-unstable-queries those queries leave the comparison; every other query
 must still be compared. Float sums change in their last digits between runs, so
-floats compare after rounding.
+floats compare after rounding, and a sum on a rounding boundary still matches.
 """
 from __future__ import annotations
 
@@ -64,3 +64,32 @@ def test_float_sums_compare_after_rounding():
     b = vb._rowset('{"month":"2025-06-01","mrr":246821089.35630056}')
     assert a == b
     assert vb._rowset('{"mrr":246821089.4}') != a
+
+
+def test_float_sum_on_a_rounding_boundary_still_matches():
+    # Question 6cdbc4e0, April 2025: the stored sum is from 14 threads, the other
+    # from 2 threads (a GitHub runner). They round to ...245 and ...244.
+    want = vb._rowset('{"month":"2025-03-01","mrr":306073978.3197002}\n'
+                      '{"month":"2025-04-01","mrr":297278998.24450004}')
+    got = vb._rowset('{"month":"2025-03-01","mrr":306073978.3197002}\n'
+                     '{"month":"2025-04-01","mrr":297278998.24449998}')
+    assert got != want
+    assert vb.same_rows(got, want)
+
+
+@pytest.mark.parametrize("got", [
+    '{"month":"2025-04-01","mrr":297278998.247}',                  # 2 units of the last digit
+    '{"month":"2025-05-01","mrr":297278998.244}',                  # another row
+    '{"month":"2025-04-01","mrr":297278998.244,"n":1}',            # another column
+    '{"month":"2025-04-01","mrr":297278998}',                      # an integer, not a float
+    '{"month":"2025-04-01","mrr":297278998.244}\n{"month":"2025-05-01","mrr":1.5}',
+])
+def test_a_real_difference_does_not_match(got):
+    want = vb._rowset('{"month":"2025-04-01","mrr":297278998.245}')
+    assert not vb.same_rows(vb._rowset(got), want)
+
+
+def test_near_rows_pair_one_to_one():
+    want = vb._rowset('{"k":"a","v":1.00000000001}\n{"k":"a","v":1.00000000003}')
+    got = vb._rowset('{"k":"a","v":1.00000000002}\n{"k":"a","v":1.00000000009}')
+    assert not vb.same_rows(got, want)

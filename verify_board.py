@@ -11,7 +11,7 @@ question's cached results still reproduce on its assigned DB.
 
 Reproduction test (offline, no model calls): re-run each cached candidate's own
 stored SQL against a DB and require its result-set to equal the stored result-set
-(order-independent). A question "reproduces" on a DB when >= --threshold of its
+(order-independent; floats may differ in the last of 12 significant digits). A question "reproduces" on a DB when >= --threshold of its
 comparable (non-empty, non-error) candidate queries match.
 
 Modes
@@ -49,6 +49,7 @@ version() 26.3.9.1) built by scripts/board_env.sh, and pass the recorded zone.
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -78,6 +79,13 @@ def unstable(q: str) -> bool:
 # Significant digits a float keeps in the comparison. A parallel sum() over Float64
 # adds in a different order on each run and changes the last digits, so the same
 # query on the same DB would not reproduce if floats were compared exactly.
+#
+# Rounding alone is not enough: a sum that sits on a rounding boundary
+# (297278998.2445...) rounds to ...244 in one order and to ...245 in another. The
+# order depends on the number of threads, so a board built on a laptop failed on
+# a runner with 2 cores. Rows that differ after rounding are therefore compared
+# again, and two floats are equal when they are at most one unit of the last
+# kept digit apart (same_rows).
 FLOAT_DIGITS = 12
 
 
@@ -103,6 +111,49 @@ def _rowset(text: str) -> frozenset:
         except Exception:
             out.add(ln)
     return frozenset(out)
+
+
+def _floats_close(a: float, b: float) -> bool:
+    """True when a and b are at most one unit of the last kept digit apart."""
+    if a == b:
+        return True
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return False
+    scale = max(abs(a), abs(b))
+    unit = 10.0 ** (math.floor(math.log10(scale)) - FLOAT_DIGITS + 1)
+    return abs(a - b) <= unit * 1.01      # 1.01: the two values are decimal, the difference is not
+
+
+def _values_close(a, b) -> bool:
+    if isinstance(a, float) and isinstance(b, float):
+        return _floats_close(a, b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_values_close(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_values_close(x, y) for x, y in zip(a, b))
+    return type(a) is type(b) and a == b
+
+
+def same_rows(got: frozenset, want: frozenset) -> bool:
+    """Two row-sets of _rowset are the same result. Rows that are not equal after
+    rounding are paired one to one, and a pair may differ only in floats, by at
+    most one unit of the last kept digit."""
+    if got == want:
+        return True
+    left, right = list(want - got), list(got - want)
+    if len(left) != len(right):
+        return False
+    try:
+        left = [json.loads(x) for x in left]
+        right = [json.loads(x) for x in right]
+    except ValueError:
+        return False                      # a line that is not JSON has no near match
+    for w in left:
+        hit = next((i for i, g in enumerate(right) if _values_close(w, g)), None)
+        if hit is None:
+            return False
+        right.pop(hit)
+    return True
 
 
 def _comparable(sqls, stored, skip_unstable: bool = False):
@@ -150,7 +201,7 @@ def repro_on_db(rows, db_path: Path, only: set | None = None,
                     except Exception:
                         continue
                     n += 1
-                    m += (got == want)
+                    m += same_rows(got, want)
             out[tid] = (m, n)
         return out
     finally:
