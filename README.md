@@ -333,5 +333,4 @@ Worth reading before trusting a number.
 
 ## License
 
-Apache 2.0, unless a directory states a more specific licence for its data in an
-`ATTRIBUTION.md` file. See `LICENSE` and `NOTICE`.
+Apache 2.0. See `LICENSE` and `NOTICE`.
