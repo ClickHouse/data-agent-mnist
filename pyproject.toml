@@ -43,8 +43,15 @@ librechat = [
 jev = [
     "typesafe-sdk",
 ]
+# Only an example that reads queries written for MySQL needs this: sqlglot
+# rewrites them for chDB.
+lake = [
+    "sqlglot>=27",
+]
 
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+    # For the tests of the `lake` extra.
+    "sqlglot>=27",
 ]
